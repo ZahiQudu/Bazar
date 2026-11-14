@@ -1,81 +1,297 @@
-# Bazar.com
+# Bazar.com – Distributed Online Bookstore
 
-The world's smallest book store: a multi-tier online store made of three
-Flask microservices (frontend, catalog, order) that talk over HTTP REST. Each
-service runs in its own Docker container, managed with Docker Compose.
+## Overview
 
-```
-client ──▶ frontend :5000 ──▶ catalog :5001  (books, stock, prices — catalog.csv)
-                     └──────▶ order   :5002  (purchases — orders.csv) ──▶ catalog
-```
+**Bazar.com** is a small distributed online bookstore developed as the solution for **Lab 1 of the Distributed and Operating Systems course**.
 
-- Design document: [docs/design.md](docs/design.md)
-- Sample output: [docs/output.txt](docs/output.txt)
+The application sells exactly four books and is built using three independent services that communicate with each other through HTTP/REST APIs.
 
-## Running with Docker Compose
+The system consists of the following services:
 
-Requirements: Docker with the Compose plugin, and Python 3.8+ on the host for
-the client.
+| Service | Port | Responsibility |
+|---|---:|---|
+| **Frontend** | 5000 | Handles client requests and forwards them to the appropriate backend service. |
+| **Catalog** | 5001 | Manages book information, topics, prices, and stock quantities using a CSV file. |
+| **Order** | 5002 | Processes purchases, communicates with the catalog, and stores completed orders in its own CSV file. |
+
+All three services are developed using **Python and Flask**, with each service running in its own Docker container.
+
+## Architecture
+
+The application follows a simple distributed architecture:
+
+- The client communicates only with the Frontend service.
+- The Frontend communicates with the Catalog and Order services through HTTP/REST.
+- The Order service checks book availability through the Catalog service before completing a purchase.
+- Once a purchase is successful, the Catalog decreases the available stock by one, and the Order service records the transaction.
+
+This separation allows each service to operate independently.
+
+## Project Structure
+
+The project is organized into three services:
+
+- `frontend/` – Handles client requests.
+- `catalog/` – Manages book information and inventory.
+- `order/` – Handles purchases and order records.
+- `client/` – Contains the Python client used to interact with the system.
+- `docs/` – Contains the design document and execution output.
+
+Additional documentation:
+- `docs/design.md` – System design and architecture.
+- `docs/output.txt` – Output from a complete application run.
+
+## Requirements
+
+Before running the application, make sure you have:
+
+- Docker Desktop installed and running.
+- Python installed on your machine.
+- Git (optional, for cloning the repository).
+
+## How to Run
+
+### 1. Start the Services
+
+Open a terminal in the project directory and execute:
 
 ```bash
-docker compose up --build -d        # build and start the three containers
-docker compose ps                   # all three should be "running"
+docker compose up --build -d
+```
 
+This command builds the Docker images and starts all three services in the background.
+
+### 2. Verify the Containers
+
+Check that all services are running:
+
+```bash
+docker compose ps
+```
+
+You can also check their status through the Containers tab in Docker Desktop.
+
+### 3. Install Client Dependencies
+
+```bash
 pip install -r client/requirements.txt
-python client/client.py demo        # scripted tour of every operation
-
-docker compose logs -f              # watch each service's log messages
-docker compose down                 # stop (data is kept in named volumes)
-docker compose down -v              # stop and reset the catalog/order data
 ```
 
-## Running without Docker
-
-Run each service in its own terminal:
+### 4. Run the Demo
 
 ```bash
-pip install -r order/requirements.txt          # flask + requests
-python catalog/app.py                          # :5001
-python order/app.py                            # :5002
-python frontend/app.py                         # :5000
+python client/client.py demo
 ```
 
-To put the services on different machines, set the backend addresses, e.g.
-`CATALOG_URL=http://10.0.0.5:5001 ORDER_URL=http://10.0.0.6:5002 python frontend/app.py`.
+The demo demonstrates the main system functionalities:
 
-## Client commands
+- Searching for books by topic.
+- Retrieving book information.
+- Purchasing books.
+- Handling out-of-stock situations.
+- Restocking books.
+- Updating book prices.
+- Testing concurrent purchases with 15 buyers attempting to purchase 5 available copies simultaneously. Only 5 purchases should succeed.
+
+### 5. View Service Logs
+
+To monitor the output of all services:
 
 ```bash
-python client/client.py search "distributed systems"   # books in a topic
-python client/client.py info 2                         # details of book 2
-python client/client.py purchase 2                     # buy one copy
-python client/client.py restock 2 10                   # add 10 copies (catalog update)
-python client/client.py set-stock 2 0                  # set exact stock
-python client/client.py price 2 45                     # change price (catalog update)
-python client/client.py orders                         # list the order log
-python client/client.py stress 3 20                    # 20 concurrent purchases
-python client/client.py demo                           # everything above
+docker compose logs -f
 ```
 
-Use `--frontend`, `--catalog` and `--order` (or `FRONTEND_URL`, `CATALOG_URL`
-and `ORDER_URL`) to point the client at other hosts. Any HTTP client works
-too, for example `curl http://localhost:5000/info/2` or
-`curl -X POST http://localhost:5000/purchase/2`.
+## Using the Client
 
-## REST API
+The client provides several commands to interact with the bookstore.
 
-| Service  | Method | Endpoint                 | Purpose                                  |
-|----------|--------|--------------------------|------------------------------------------|
-| frontend | GET    | `/search/<topic>`        | books in a topic → `[{id, title}]`       |
-| frontend | GET    | `/info/<id>`             | `{id, title, topic, quantity, price}`    |
-| frontend | POST   | `/purchase/<id>`         | buy one copy                             |
-| catalog  | GET    | `/query/subject/<topic>` | query-by-subject (alias `/search/...`)   |
-| catalog  | GET    | `/query/item/<id>`       | query-by-item (alias `/info/...`)        |
-| catalog  | PUT    | `/update/<id>`           | body: `price`, `quantity`, `quantity_delta` |
-| order    | POST   | `/purchase/<id>`         | check stock, decrement, record order     |
-| order    | GET    | `/orders`                | full order log                           |
+### Customer Operations
 
-Books: 1 *How to get a good grade in DOS in 40 minutes a day* and 2 *RPCs for
-Noobs* (topic `distributed systems`); 3 *Xen and the Art of Surviving
-Undergraduate School* and 4 *Cooking for the Impatient Undergrad* (topic
-`undergraduate school`).
+**Search for books by topic:**
+
+```bash
+python client/client.py search "distributed systems"
+python client/client.py search "undergraduate school"
+```
+
+**Get information about a book:**
+
+```bash
+python client/client.py info 2
+```
+
+**Purchase a book:**
+
+```bash
+python client/client.py purchase 2
+```
+
+**View all orders:**
+
+```bash
+python client/client.py orders
+```
+
+### Administrative Operations
+
+The following commands are available for managing the catalog during testing.
+
+**Restock a book by adding copies:**
+
+```bash
+python client/client.py restock 2 10
+```
+
+**Set the stock quantity to an exact value:**
+
+```bash
+python client/client.py set-stock 2 0
+```
+
+**Update a book's price:**
+
+```bash
+python client/client.py price 2 45
+```
+
+**Run a concurrent purchase test:**
+
+```bash
+python client/client.py stress 3 20
+```
+
+## API Endpoints
+
+The system exposes the following REST endpoints:
+
+### Frontend Service (Port 5000)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/search/<topic>` | Searches for books by topic. |
+| GET | `/info/<id>` | Retrieves information about a specific book. |
+| POST | `/purchase/<id>` | Purchases one copy of a book. |
+
+### Catalog Service (Port 5001)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/query/subject/<topic>` | Retrieves books matching a topic. |
+| GET | `/query/item/<id>` | Retrieves a specific book's information. |
+| PUT | `/update/<id>` | Updates the book's price or stock quantity. |
+
+The PUT endpoint accepts a JSON body containing one or more of the following fields:
+
+- `price` – Updates the book's price.
+- `quantity` – Sets the stock quantity to an exact value.
+- `quantity_delta` – Increases or decreases the stock quantity.
+
+### Order Service (Port 5002)
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/purchase/<id>` | Processes a purchase request. |
+| GET | `/orders` | Returns all recorded orders. |
+
+## Accessing the Application Through a Browser
+
+You can directly access the GET endpoints using a browser:
+
+**Search for books:**
+
+http://localhost:5000/search/distributed%20systems
+
+**Get book information:**
+
+http://localhost:5000/info/2
+
+The root URL (`http://localhost:5000/`) returns `Not Found` because the application does not implement a homepage; it exposes API endpoints only.
+
+For purchases, use the Python client or send a POST request:
+
+```bash
+curl -X POST http://localhost:5000/purchase/2
+```
+
+## Running Without Docker
+
+The services can also run as independent Python applications without Docker.
+
+Open three separate terminals from the project directory.
+
+**Terminal 1 – Catalog:**
+
+```bash
+pip install -r catalog/requirements.txt
+python catalog/app.py
+```
+
+**Terminal 2 – Order:**
+
+```bash
+pip install -r order/requirements.txt
+python order/app.py
+```
+
+**Terminal 3 – Frontend:**
+
+```bash
+pip install -r frontend/requirements.txt
+python frontend/app.py
+```
+
+The services communicate using the `CATALOG_URL` and `ORDER_URL` environment variables.
+
+By default, they connect to services running on the same machine. However, you can configure these variables to point to services running on different machines.
+
+For example:
+
+```bash
+CATALOG_URL=http://10.0.0.5:5001 python frontend/app.py
+```
+
+This allows the services to run on separate machines while communicating over the network.
+
+## Book Catalog
+
+The bookstore contains exactly four books:
+
+| ID | Title | Topic |
+|---:|---|---|
+| 1 | How to Get a Good Grade in DOS in 40 Minutes a Day | distributed systems |
+| 2 | RPCs for Noobs | distributed systems |
+| 3 | Xen and the Art of Surviving Undergraduate School | undergraduate school |
+| 4 | Cooking for the Impatient Undergrad | undergraduate school |
+
+Each book starts with **10 copies**.
+
+While running through Docker, the Catalog service automatically adds **5 copies of every book each minute** to simulate incoming stock.
+
+## Stopping the Application
+
+To stop all running containers while preserving the stored data:
+
+```bash
+docker compose down
+```
+
+To stop the containers and remove the associated volumes, resetting the books and orders:
+
+```bash
+docker compose down -v
+```
+
+## Technologies Used
+
+- **Python** – Main programming language.
+- **Flask** – REST API development.
+- **HTTP/REST** – Communication between distributed services.
+- **Docker** – Containerization of each service.
+- **Docker Compose** – Managing and running all containers.
+- **CSV** – Persistent storage for books and orders.
+
+## Course Project
+
+**Course:** Distributed and Operating Systems  
+**Lab:** Lab 1  
+**Project:** Bazar.com – Distributed Online Bookstore
