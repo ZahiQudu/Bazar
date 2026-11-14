@@ -1,0 +1,40 @@
+# Runs the three Bazar.com microservices, one per container.
+# Services reach each other by service name on the compose network;
+# the host reaches them through the published ports.
+services:
+  catalog:
+    build: ./catalog
+    ports:
+      - "5001:5001"
+    environment:
+      # Simulate new stock arriving every 60 s (set to 0 to disable).
+      RESTOCK_INTERVAL: "60"
+      RESTOCK_AMOUNT: "5"
+    volumes:
+      - catalog-data:/app/data   # catalog.csv survives container restarts
+
+  order:
+    build: ./order
+    ports:
+      - "5002:5002"
+    environment:
+      CATALOG_URL: http://catalog:5001
+    volumes:
+      - order-data:/app/data     # orders.csv survives container restarts
+    depends_on:
+      - catalog
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5000:5000"
+    environment:
+      CATALOG_URL: http://catalog:5001
+      ORDER_URL: http://order:5002
+    depends_on:
+      - catalog
+      - order
+
+volumes:
+  catalog-data:
+  order-data:
