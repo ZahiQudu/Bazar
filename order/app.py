@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 import requests
 from flask import Flask, jsonify
 
-CATALOG_URL = os.environ.get("CATALOG_URL", "http://localhost:5001").rstrip("/")
+CATALOG_URL = os.environ.get("CATALOG_URL", "http://127.0.0.1:5001").rstrip("/")
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
 FIELDS = ["order_id", "book_id", "title", "price", "timestamp"]
