@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Runtime data produced by the services (seeded automatically on start)
+catalog/data/
+order/data/
