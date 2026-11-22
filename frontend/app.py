@@ -16,6 +16,7 @@ import os
 
 import requests
 from flask import Flask, jsonify
+from werkzeug.exceptions import HTTPException
 
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://127.0.0.1:5001").rstrip("/")
 ORDER_URL = os.environ.get("ORDER_URL", "http://127.0.0.1:5002").rstrip("/")
@@ -25,6 +26,12 @@ logging.basicConfig(level=logging.INFO, format="[frontend] %(asctime)s %(message
 log = logging.getLogger("frontend")
 
 app = Flask(__name__)
+
+
+@app.errorhandler(HTTPException)
+def json_error(e):
+    """Return Flask's built-in errors (bad URL, wrong method, ...) as JSON."""
+    return jsonify({"error": e.description}), e.code
 
 
 def forward(method, url, service):

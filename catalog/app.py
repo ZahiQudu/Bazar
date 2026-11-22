@@ -21,6 +21,7 @@ import threading
 import time
 
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 CATALOG_FILE = os.path.join(DATA_DIR, "catalog.csv")
@@ -44,6 +45,12 @@ log = logging.getLogger("catalog")
 
 app = Flask(__name__)
 lock = threading.Lock()
+
+
+@app.errorhandler(HTTPException)
+def json_error(e):
+    """Return Flask's built-in errors (bad URL, wrong method, ...) as JSON."""
+    return jsonify({"error": e.description}), e.code
 
 
 # ---------------------------------------------------------------- storage ---
@@ -144,27 +151,31 @@ def update(book_id):
     the order service learns that a book sold out between its check and its
     decrement.
     """
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "expected a JSON object body"}), 400
+    try:
+        new_price = float(body["price"]) if "price" in body else None
+        abs_qty = int(body["quantity"]) if "quantity" in body else None
+        delta = int(body.get("quantity_delta", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "price, quantity and quantity_delta must be numbers"}), 400
+    if new_price is not None and new_price < 0:
+        return jsonify({"error": "price must be non-negative"}), 400
+
     with lock:
         books = load_books()
         book = books.get(book_id)
         if book is None:
             return jsonify({"error": f"book {book_id} not found"}), 404
 
-        new_qty = book["quantity"]
-        if "quantity" in body:
-            new_qty = int(body["quantity"])
-        if "quantity_delta" in body:
-            new_qty += int(body["quantity_delta"])
+        new_qty = (book["quantity"] if abs_qty is None else abs_qty) + delta
         if new_qty < 0:
             log.info("update %d rejected: stock would become %d", book_id, new_qty)
             return jsonify({"error": "out of stock", "quantity": book["quantity"]}), 409
 
-        if "price" in body:
-            price = float(body["price"])
-            if price < 0:
-                return jsonify({"error": "price must be non-negative"}), 400
-            book["price"] = price
+        if new_price is not None:
+            book["price"] = new_price
         book["quantity"] = new_qty
         save_books(books)
 

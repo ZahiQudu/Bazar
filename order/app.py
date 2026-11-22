@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 import requests
 from flask import Flask, jsonify
+from werkzeug.exceptions import HTTPException
 
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://127.0.0.1:5001").rstrip("/")
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
@@ -33,6 +34,12 @@ app = Flask(__name__)
 lock = threading.Lock()  # guards the order log and the order-id counter
 
 
+@app.errorhandler(HTTPException)
+def json_error(e):
+    """Return Flask's built-in errors (bad URL, wrong method, ...) as JSON."""
+    return jsonify({"error": e.description}), e.code
+
+
 def init_storage():
     """Create an empty order log with a header row if none exists."""
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -42,8 +49,14 @@ def init_storage():
 
 
 def read_orders():
+    """Load the order log, converting the numeric CSV columns back to numbers."""
     with open(ORDERS_FILE, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        orders = list(csv.DictReader(f))
+    for o in orders:
+        o["order_id"] = int(o["order_id"])
+        o["book_id"] = int(o["book_id"])
+        o["price"] = float(o["price"])
+    return orders
 
 
 def record_order(book):
