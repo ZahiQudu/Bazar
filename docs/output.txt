@@ -1,223 +1,235 @@
-Bazar.com - sample run
-======================
-Services started (catalog :5001, order :5002, frontend :5000), then on the host:
+Bazar.com - sample run under Docker Compose
+===========================================
+
+$ docker compose up --build -d
+$ docker compose ps
+NAME               SERVICE    STATUS   PORTS
+bazar-catalog-1    catalog    Up       0.0.0.0:5001->5001/tcp
+bazar-frontend-1   frontend   Up       0.0.0.0:5000->5000/tcp
+bazar-order-1      order      Up       0.0.0.0:5002->5002/tcp
+
+Client run on the host (Windows):
 
 $ python client/client.py demo
 ﻿
 === Search by topic ===
-[client 13:50:23] search('distributed systems') -> 2 book(s)
+[client 14:07:34] search('distributed systems') -> 2 book(s)
     ID   TITLE
     ---- ----------------------------------------------------
     1    How to get a good grade in DOS in 40 minutes a day
     2    RPCs for Noobs
-[client 13:50:23] search('undergraduate school') -> 2 book(s)
+[client 14:07:34] search('undergraduate school') -> 2 book(s)
     ID   TITLE
     ---- ----------------------------------------------------
     3    Xen and the Art of Surviving Undergraduate School
     4    Cooking for the Impatient Undergrad
-[client 13:50:23] search('cooking') -> 0 book(s)
+[client 14:07:34] search('cooking') -> 0 book(s)
     (no books in this topic)
 
 === Info for every book ===
-[client 13:50:23] info(1)
+[client 14:07:34] info(1)
     Title    : How to get a good grade in DOS in 40 minutes a day
     Topic    : distributed systems
     In stock : 10
     Price    : $50.00
-[client 13:50:23] info(2)
+[client 14:07:34] info(2)
     Title    : RPCs for Noobs
     Topic    : distributed systems
     In stock : 10
     Price    : $40.00
-[client 13:50:23] info(3)
+[client 14:07:34] info(3)
     Title    : Xen and the Art of Surviving Undergraduate School
     Topic    : undergraduate school
     In stock : 10
     Price    : $30.00
-[client 13:50:23] info(4)
+[client 14:07:34] info(4)
     Title    : Cooking for the Impatient Undergrad
     Topic    : undergraduate school
     In stock : 10
     Price    : $25.00
-[client 13:50:23] info(99) failed (404): book 99 not found
+[client 14:07:34] info(99) failed (404): book 99 not found
 
 === Purchases ===
-[client 13:50:23] bought book How to get a good grade in DOS in 40 minutes a day (order #1)
-[client 13:50:23] bought book RPCs for Noobs (order #2)
-[client 13:50:23] bought book RPCs for Noobs (order #3)
-[client 13:50:23] purchase(99) failed (404): book 99 not found
+[client 14:07:34] bought book How to get a good grade in DOS in 40 minutes a day (order #1)
+[client 14:07:34] bought book RPCs for Noobs (order #2)
+[client 14:07:34] bought book RPCs for Noobs (order #3)
+[client 14:07:34] purchase(99) failed (404): book 99 not found
 
 === Out of stock ===
-[client 13:50:23] stock of 'Cooking for the Impatient Undergrad' set to 1
-[client 13:50:23] bought book Cooking for the Impatient Undergrad (order #4)
-[client 13:50:23] purchase(4) failed (409): out of stock
+[client 14:07:34] stock of 'Cooking for the Impatient Undergrad' set to 1
+[client 14:07:34] bought book Cooking for the Impatient Undergrad (order #4)
+[client 14:07:34] purchase(4) failed (409): out of stock
 
 === Restock and price update (catalog update operation) ===
-[client 13:50:23] restocked 'Cooking for the Impatient Undergrad' by 10 -> 10 in stock
-[client 13:50:24] price of 'RPCs for Noobs' is now $45.00
-[client 13:50:24] info(2)
+[client 14:07:34] restocked 'Cooking for the Impatient Undergrad' by 10 -> 10 in stock
+[client 14:07:34] price of 'RPCs for Noobs' is now $45.00
+[client 14:07:34] info(2)
     Title    : RPCs for Noobs
     Topic    : distributed systems
     In stock : 8
     Price    : $45.00
 
 === Concurrency: 15 simultaneous buyers, 5 copies ===
-[client 13:50:24] stock of 'Xen and the Art of Surviving Undergraduate School' set to 5
-[client 13:50:24] stress: 15 concurrent purchases of 'Xen and the Art of Surviving Undergraduate School' (stock before: 5)
-[client 13:50:24] stress: 5 succeeded, 10 failed (out of stock); stock after: 0
-[client 13:50:24] stress: consistency check OK
+[client 14:07:34] stock of 'Xen and the Art of Surviving Undergraduate School' set to 5
+[client 14:07:34] stress: 15 concurrent purchases of 'Xen and the Art of Surviving Undergraduate School' (stock before: 5)
+[client 14:07:35] stress: 5 succeeded, 10 failed (out of stock); stock after: 0
+[client 14:07:35] stress: consistency check OK
 
 === Order log ===
-[client 13:50:24] 9 order(s) recorded
-    #1    book 1  $ 50.00  2026-11-14T11:50:23+00:00  How to get a good grade in DOS in 40 minutes a day
-    #2    book 2  $ 40.00  2026-11-14T11:50:23+00:00  RPCs for Noobs
-    #3    book 2  $ 40.00  2026-11-14T11:50:23+00:00  RPCs for Noobs
-    #4    book 4  $ 25.00  2026-11-14T11:50:23+00:00  Cooking for the Impatient Undergrad
-    #5    book 3  $ 30.00  2026-11-14T11:50:24+00:00  Xen and the Art of Surviving Undergraduate School
-    #6    book 3  $ 30.00  2026-11-14T11:50:24+00:00  Xen and the Art of Surviving Undergraduate School
-    #7    book 3  $ 30.00  2026-11-14T11:50:24+00:00  Xen and the Art of Surviving Undergraduate School
-    #8    book 3  $ 30.00  2026-11-14T11:50:24+00:00  Xen and the Art of Surviving Undergraduate School
-    #9    book 3  $ 30.00  2026-11-14T11:50:24+00:00  Xen and the Art of Surviving Undergraduate School
+[client 14:07:35] 9 order(s) recorded
+    #1    book 1  $ 50.00  2026-11-14T12:07:34+00:00  How to get a good grade in DOS in 40 minutes a day
+    #2    book 2  $ 40.00  2026-11-14T12:07:34+00:00  RPCs for Noobs
+    #3    book 2  $ 40.00  2026-11-14T12:07:34+00:00  RPCs for Noobs
+    #4    book 4  $ 25.00  2026-11-14T12:07:34+00:00  Cooking for the Impatient Undergrad
+    #5    book 3  $ 30.00  2026-11-14T12:07:35+00:00  Xen and the Art of Surviving Undergraduate School
+    #6    book 3  $ 30.00  2026-11-14T12:07:35+00:00  Xen and the Art of Surviving Undergraduate School
+    #7    book 3  $ 30.00  2026-11-14T12:07:35+00:00  Xen and the Art of Surviving Undergraduate School
+    #8    book 3  $ 30.00  2026-11-14T12:07:35+00:00  Xen and the Art of Surviving Undergraduate School
+    #9    book 3  $ 30.00  2026-11-14T12:07:35+00:00  Xen and the Art of Surviving Undergraduate School
 
 
-Raw JSON returned by the front end
-----------------------------------
-$ curl http://localhost:5000/search/distributed%20systems
-[{"id":1,"title":"How to get a good grade in DOS in 40 minutes a day"},{"id":2,"title":"RPCs for Noobs"}]
+Container logs ($ docker compose logs)
+=======================================
 
-$ curl http://localhost:5000/info/2
-{"id":2,"price":45.0,"quantity":8,"title":"RPCs for Noobs","topic":"distributed systems"}
+--- frontend container ---
+frontend-1  | [frontend] 2026-11-14 12:07:34,835 search('distributed systems')
+frontend-1  | [frontend] 2026-11-14 12:07:34,840 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /search/distributed%20systems HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,844 search('undergraduate school')
+frontend-1  | [frontend] 2026-11-14 12:07:34,847 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /search/undergraduate%20school HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,851 search('cooking')
+frontend-1  | [frontend] 2026-11-14 12:07:34,853 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /search/cooking HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,856 info(1)
+frontend-1  | [frontend] 2026-11-14 12:07:34,859 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/1 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,864 info(2)
+frontend-1  | [frontend] 2026-11-14 12:07:34,867 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/2 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,870 info(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,873 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,876 info(4)
+frontend-1  | [frontend] 2026-11-14 12:07:34,879 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/4 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,882 info(99)
+frontend-1  | [frontend] 2026-11-14 12:07:34,885 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/99 HTTP/1.1" 404 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,888 purchase(1)
+frontend-1  | [frontend] 2026-11-14 12:07:34,897 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/1 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,900 purchase(2)
+frontend-1  | [frontend] 2026-11-14 12:07:34,908 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/2 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,911 purchase(2)
+frontend-1  | [frontend] 2026-11-14 12:07:34,918 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/2 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,922 purchase(99)
+frontend-1  | [frontend] 2026-11-14 12:07:34,926 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/99 HTTP/1.1" 404 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,934 purchase(4)
+frontend-1  | [frontend] 2026-11-14 12:07:34,941 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/4 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,945 purchase(4)
+frontend-1  | [frontend] 2026-11-14 12:07:34,950 172.18.0.1 - - [14/Nov/2026 12:07:34] "POST /purchase/4 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,962 info(2)
+frontend-1  | [frontend] 2026-11-14 12:07:34,964 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/2 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,972 info(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,975 172.18.0.1 - - [14/Nov/2026 12:07:34] "GET /info/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:34,983 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,984 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,985 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,987 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,989 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,991 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,992 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,994 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,998 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:34,998 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,000 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,002 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,004 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,006 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,008 purchase(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,012 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,028 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,029 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,031 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,032 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 200 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,034 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,037 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,039 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,041 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,042 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,042 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,044 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,044 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,045 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,045 172.18.0.1 - - [14/Nov/2026 12:07:35] "POST /purchase/3 HTTP/1.1" 409 -
+frontend-1  | [frontend] 2026-11-14 12:07:35,050 info(3)
+frontend-1  | [frontend] 2026-11-14 12:07:35,053 172.18.0.1 - - [14/Nov/2026 12:07:35] "GET /info/3 HTTP/1.1" 200 -
 
-$ curl -X POST http://localhost:5000/purchase/1
-{"message":"bought book How to get a good grade in DOS in 40 minutes a day","order":{"book_id":1,"order_id":10,"price":50.0,"timestamp":"2026-11-14T11:50:37+00:00","title":"How to get a good grade in DOS in 40 minutes a day"},"success":true}
+--- order container ---
+order-1     | [order] 2026-11-14 12:07:34,896 bought book How to get a good grade in DOS in 40 minutes a day (order #1)
+order-1     | [order] 2026-11-14 12:07:34,907 bought book RPCs for Noobs (order #2)
+order-1     | [order] 2026-11-14 12:07:34,917 bought book RPCs for Noobs (order #3)
+order-1     | [order] 2026-11-14 12:07:34,925 purchase 99 failed: no such book
+order-1     | [order] 2026-11-14 12:07:34,940 bought book Cooking for the Impatient Undergrad (order #4)
+order-1     | [order] 2026-11-14 12:07:34,949 purchase 4 failed: Cooking for the Impatient Undergrad is out of stock
+order-1     | [order] 2026-11-14 12:07:35,009 bought book Xen and the Art of Surviving Undergraduate School (order #5)
+order-1     | [order] 2026-11-14 12:07:35,026 bought book Xen and the Art of Surviving Undergraduate School (order #6)
+order-1     | [order] 2026-11-14 12:07:35,028 bought book Xen and the Art of Surviving Undergraduate School (order #7)
+order-1     | [order] 2026-11-14 12:07:35,030 bought book Xen and the Art of Surviving Undergraduate School (order #8)
+order-1     | [order] 2026-11-14 12:07:35,031 bought book Xen and the Art of Surviving Undergraduate School (order #9)
+order-1     | [order] 2026-11-14 12:07:35,032 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
+order-1     | [order] 2026-11-14 12:07:35,033 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
+order-1     | [order] 2026-11-14 12:07:35,034 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
+order-1     | [order] 2026-11-14 12:07:35,035 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
+order-1     | [order] 2026-11-14 12:07:35,036 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
+order-1     | [order] 2026-11-14 12:07:35,037 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
+order-1     | [order] 2026-11-14 12:07:35,037 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
+order-1     | [order] 2026-11-14 12:07:35,038 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
+order-1     | [order] 2026-11-14 12:07:35,040 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
+order-1     | [order] 2026-11-14 12:07:35,040 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
 
-
-Front-end service log
----------------------
-[frontend] 2026-11-14 13:50:23,729 search('distributed systems')
-[frontend] 2026-11-14 13:50:23,743 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /search/distributed%20systems HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,747 search('undergraduate school')
-[frontend] 2026-11-14 13:50:23,767 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /search/undergraduate%20school HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,772 search('cooking')
-[frontend] 2026-11-14 13:50:23,778 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /search/cooking HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,782 info(1)
-[frontend] 2026-11-14 13:50:23,787 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /info/1 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,791 info(2)
-[frontend] 2026-11-14 13:50:23,796 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /info/2 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,799 info(3)
-[frontend] 2026-11-14 13:50:23,805 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /info/3 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,809 info(4)
-[frontend] 2026-11-14 13:50:23,813 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /info/4 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,817 info(99)
-[frontend] 2026-11-14 13:50:23,821 127.0.0.1 - - [14/Nov/2026 13:50:23] "GET /info/99 HTTP/1.1" 404 -
-[frontend] 2026-11-14 13:50:23,825 purchase(1)
-[frontend] 2026-11-14 13:50:23,843 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/1 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,846 purchase(2)
-[frontend] 2026-11-14 13:50:23,880 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/2 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,884 purchase(2)
-[frontend] 2026-11-14 13:50:23,902 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/2 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,906 purchase(99)
-[frontend] 2026-11-14 13:50:23,933 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/99 HTTP/1.1" 404 -
-[frontend] 2026-11-14 13:50:23,940 purchase(4)
-[frontend] 2026-11-14 13:50:23,979 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/4 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:23,983 purchase(4)
-[frontend] 2026-11-14 13:50:23,993 127.0.0.1 - - [14/Nov/2026 13:50:23] "POST /purchase/4 HTTP/1.1" 409 -
-[frontend] 2026-11-14 13:50:24,009 info(2)
-[frontend] 2026-11-14 13:50:24,014 127.0.0.1 - - [14/Nov/2026 13:50:24] "GET /info/2 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:24,023 info(3)
-[frontend] 2026-11-14 13:50:24,032 127.0.0.1 - - [14/Nov/2026 13:50:24] "GET /info/3 HTTP/1.1" 200 -
-[frontend] 2026-11-14 13:50:24,046 purchase(3)
-[frontend] 2026-11-14 13:50:24,046 purchase(3)
-[frontend] 2026-11-14 13:50:24,047 purchase(3)
-[frontend] 2026-11-14 13:50:24,049 purchase(3)
-[frontend] 2026-11-14 13:50:24,054 purchase(3)
-[frontend] 2026-11-14 13:50:24,059 purchase(3)
-[frontend] 2026-11-14 13:50:24,064 purchase(3)
-[frontend] 2026-11-14 13:50:24,068 purchase(3)
-...
-
-Order service log
------------------
-[order] 2026-11-14 13:50:23,842 bought book How to get a good grade in DOS in 40 minutes a day (order #1)
-[order] 2026-11-14 13:50:23,879 bought book RPCs for Noobs (order #2)
-[order] 2026-11-14 13:50:23,901 bought book RPCs for Noobs (order #3)
-[order] 2026-11-14 13:50:23,931 purchase 99 failed: no such book
-[order] 2026-11-14 13:50:23,976 bought book Cooking for the Impatient Undergrad (order #4)
-[order] 2026-11-14 13:50:23,991 purchase 4 failed: Cooking for the Impatient Undergrad is out of stock
-[order] 2026-11-14 13:50:24,119 bought book Xen and the Art of Surviving Undergraduate School (order #5)
-[order] 2026-11-14 13:50:24,125 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
-[order] 2026-11-14 13:50:24,129 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,129 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,130 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
-[order] 2026-11-14 13:50:24,131 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
-[order] 2026-11-14 13:50:24,134 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,134 bought book Xen and the Art of Surviving Undergraduate School (order #6)
-[order] 2026-11-14 13:50:24,142 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,146 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,149 purchase 3 failed: Xen and the Art of Surviving Undergraduate School is out of stock
-[order] 2026-11-14 13:50:24,151 purchase 3 failed: Xen and the Art of Surviving Undergraduate School sold out concurrently
-[order] 2026-11-14 13:50:24,160 bought book Xen and the Art of Surviving Undergraduate School (order #7)
-[order] 2026-11-14 13:50:24,170 bought book Xen and the Art of Surviving Undergraduate School (order #8)
-[order] 2026-11-14 13:50:24,180 bought book Xen and the Art of Surviving Undergraduate School (order #9)
-[order] 2026-11-14 13:50:37,945 bought book How to get a good grade in DOS in 40 minutes a day (order #10)
-
-Catalog service log
--------------------
-[catalog] 2026-11-14 13:50:20,729 created data/catalog.csv with 4 books
-[catalog] 2026-11-14 13:50:23,740 query-by-subject 'distributed systems' -> 2 match(es)
-[catalog] 2026-11-14 13:50:23,765 query-by-subject 'undergraduate school' -> 2 match(es)
-[catalog] 2026-11-14 13:50:23,775 query-by-subject 'cooking' -> 0 match(es)
-[catalog] 2026-11-14 13:50:23,785 query-by-item 1 -> How to get a good grade in DOS in 40 minutes a day (qty=10, price=50.0)
-[catalog] 2026-11-14 13:50:23,794 query-by-item 2 -> RPCs for Noobs (qty=10, price=40.0)
-[catalog] 2026-11-14 13:50:23,803 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=10, price=30.0)
-[catalog] 2026-11-14 13:50:23,811 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=10, price=25.0)
-[catalog] 2026-11-14 13:50:23,820 query-by-item 99 -> not found
-[catalog] 2026-11-14 13:50:23,833 query-by-item 1 -> How to get a good grade in DOS in 40 minutes a day (qty=10, price=50.0)
-[catalog] 2026-11-14 13:50:23,839 update 1 -> qty=9, price=50.0
-[catalog] 2026-11-14 13:50:23,852 query-by-item 2 -> RPCs for Noobs (qty=10, price=40.0)
-[catalog] 2026-11-14 13:50:23,871 update 2 -> qty=9, price=40.0
-[catalog] 2026-11-14 13:50:23,889 query-by-item 2 -> RPCs for Noobs (qty=9, price=40.0)
-[catalog] 2026-11-14 13:50:23,894 update 2 -> qty=8, price=40.0
-[catalog] 2026-11-14 13:50:23,930 query-by-item 99 -> not found
-[catalog] 2026-11-14 13:50:23,937 update 4 -> qty=1, price=25.0
-[catalog] 2026-11-14 13:50:23,964 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=1, price=25.0)
-[catalog] 2026-11-14 13:50:23,969 update 4 -> qty=0, price=25.0
-[catalog] 2026-11-14 13:50:23,989 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=0, price=25.0)
-[catalog] 2026-11-14 13:50:23,997 update 4 -> qty=10, price=25.0
-[catalog] 2026-11-14 13:50:24,005 update 2 -> qty=8, price=45.0
-[catalog] 2026-11-14 13:50:24,012 query-by-item 2 -> RPCs for Noobs (qty=8, price=45.0)
-[catalog] 2026-11-14 13:50:24,019 update 3 -> qty=5, price=30.0
-[catalog] 2026-11-14 13:50:24,030 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,067 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,068 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,069 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,077 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,080 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
-[catalog] 2026-11-14 13:50:24,091 update 3 -> qty=4, price=30.0
-[catalog] 2026-11-14 13:50:24,094 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=4, price=30.0)
-[catalog] 2026-11-14 13:50:24,095 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=4, price=30.0)
-[catalog] 2026-11-14 13:50:24,097 update 3 -> qty=3, price=30.0
-[catalog] 2026-11-14 13:50:24,104 update 3 -> qty=2, price=30.0
-[catalog] 2026-11-14 13:50:24,106 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=2, price=30.0)
-[catalog] 2026-11-14 13:50:24,109 update 3 -> qty=1, price=30.0
-[catalog] 2026-11-14 13:50:24,113 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=1, price=30.0)
-[catalog] 2026-11-14 13:50:24,114 update 3 -> qty=0, price=30.0
-[catalog] 2026-11-14 13:50:24,123 update 3 rejected: stock would become -1
-[catalog] 2026-11-14 13:50:24,124 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,126 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,128 update 3 rejected: stock would become -1
-[catalog] 2026-11-14 13:50:24,130 update 3 rejected: stock would become -1
-[catalog] 2026-11-14 13:50:24,131 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,132 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,141 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,145 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:24,147 update 3 rejected: stock would become -1
-[catalog] 2026-11-14 13:50:24,190 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-
-Catalog restarted - state was reloaded from disk:
-[catalog] 2026-11-14 13:50:37,506 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
-[catalog] 2026-11-14 13:50:37,824 query-by-item 2 -> RPCs for Noobs (qty=8, price=45.0)
-[catalog] 2026-11-14 13:50:37,878 query-by-subject 'distributed systems' -> 2 match(es)
-[catalog] 2026-11-14 13:50:37,902 query-by-item 2 -> RPCs for Noobs (qty=8, price=45.0)
-[catalog] 2026-11-14 13:50:37,938 query-by-item 1 -> How to get a good grade in DOS in 40 minutes a day (qty=9, price=50.0)
-[catalog] 2026-11-14 13:50:37,943 update 1 -> qty=8, price=50.0
+--- catalog container ---
+catalog-1   | [catalog] 2026-11-14 12:07:25,126 created /app/data/catalog.csv with 4 books
+catalog-1   | [catalog] 2026-11-14 12:07:34,838 query-by-subject 'distributed systems' -> 2 match(es)
+catalog-1   | [catalog] 2026-11-14 12:07:34,846 query-by-subject 'undergraduate school' -> 2 match(es)
+catalog-1   | [catalog] 2026-11-14 12:07:34,852 query-by-subject 'cooking' -> 0 match(es)
+catalog-1   | [catalog] 2026-11-14 12:07:34,858 query-by-item 1 -> How to get a good grade in DOS in 40 minutes a day (qty=10, price=50.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,866 query-by-item 2 -> RPCs for Noobs (qty=10, price=40.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,872 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=10, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,878 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=10, price=25.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,884 query-by-item 99 -> not found
+catalog-1   | [catalog] 2026-11-14 12:07:34,892 query-by-item 1 -> How to get a good grade in DOS in 40 minutes a day (qty=10, price=50.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,895 update 1 -> qty=9, price=50.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,903 query-by-item 2 -> RPCs for Noobs (qty=10, price=40.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,906 update 2 -> qty=9, price=40.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,914 query-by-item 2 -> RPCs for Noobs (qty=9, price=40.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,916 update 2 -> qty=8, price=40.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,925 query-by-item 99 -> not found
+catalog-1   | [catalog] 2026-11-14 12:07:34,930 update 4 -> qty=1, price=25.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,937 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=1, price=25.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,939 update 4 -> qty=0, price=25.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,948 query-by-item 4 -> Cooking for the Impatient Undergrad (qty=0, price=25.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,954 update 4 -> qty=10, price=25.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,958 update 2 -> qty=8, price=45.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,963 query-by-item 2 -> RPCs for Noobs (qty=8, price=45.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,968 update 3 -> qty=5, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:34,974 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,989 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,990 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:34,995 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=5, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,001 update 3 -> qty=4, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:35,003 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=4, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,004 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=4, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,006 update 3 -> qty=3, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:35,008 update 3 -> qty=2, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:35,009 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=2, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,009 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=2, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,012 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=2, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,013 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=2, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,016 update 3 -> qty=1, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:35,017 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=1, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,018 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=1, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,027 update 3 -> qty=0, price=30.0
+catalog-1   | [catalog] 2026-11-14 12:07:35,030 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,031 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,032 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,033 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,034 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,035 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,036 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,036 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,037 update 3 rejected: stock would become -1
+catalog-1   | [catalog] 2026-11-14 12:07:35,039 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
+catalog-1   | [catalog] 2026-11-14 12:07:35,052 query-by-item 3 -> Xen and the Art of Surviving Undergraduate School (qty=0, price=30.0)
