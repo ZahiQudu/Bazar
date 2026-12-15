@@ -13,19 +13,52 @@ Backend responses (including error status codes) are passed through as JSON.
 
 import logging
 import os
+import threading
 
 import requests
 from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
-CATALOG_URL = os.environ.get("CATALOG_URL", "http://127.0.0.1:5001").rstrip("/")
-ORDER_URL = os.environ.get("ORDER_URL", "http://127.0.0.1:5002").rstrip("/")
 TIMEOUT = 10  # seconds; a purchase makes two catalog calls behind the scenes
 
 logging.basicConfig(level=logging.INFO, format="[frontend] %(asctime)s %(message)s")
 log = logging.getLogger("frontend")
 
 app = Flask(__name__)
+
+
+def replica_urls(variable, fallback):
+    """Read a comma-separated replica list while keeping the old env names."""
+    value = os.environ.get(variable) or fallback
+    urls = [url.strip().rstrip("/") for url in value.split(",") if url.strip()]
+    if not urls:
+        raise ValueError(f"{variable} must contain at least one URL")
+    return urls
+
+
+class RoundRobin:
+    """Choose replicas in a thread-safe, evenly distributed order."""
+
+    def __init__(self, urls):
+        self.urls = tuple(urls)
+        self.index = 0
+        self.lock = threading.Lock()
+
+    def next_url(self):
+        with self.lock:
+            url = self.urls[self.index]
+            self.index = (self.index + 1) % len(self.urls)
+            return url
+
+
+catalog = RoundRobin(replica_urls(
+    "CATALOG_URLS",
+    os.environ.get("CATALOG_URL", "http://127.0.0.1:5001"),
+))
+order = RoundRobin(replica_urls(
+    "ORDER_URLS",
+    os.environ.get("ORDER_URL", "http://127.0.0.1:5002"),
+))
 
 
 @app.errorhandler(HTTPException)
@@ -50,19 +83,19 @@ def forward(method, url, service):
 @app.get("/search/<path:topic>")
 def search(topic):
     log.info("search(%r)", topic)
-    return forward("GET", f"{CATALOG_URL}/query/subject/{topic}", "catalog")
+    return forward("GET", f"{catalog.next_url()}/query/subject/{topic}", "catalog")
 
 
 @app.get("/info/<int:book_id>")
 def info(book_id):
     log.info("info(%d)", book_id)
-    return forward("GET", f"{CATALOG_URL}/query/item/{book_id}", "catalog")
+    return forward("GET", f"{catalog.next_url()}/query/item/{book_id}", "catalog")
 
 
 @app.post("/purchase/<int:book_id>")
 def purchase(book_id):
     log.info("purchase(%d)", book_id)
-    return forward("POST", f"{ORDER_URL}/purchase/{book_id}", "order")
+    return forward("POST", f"{order.next_url()}/purchase/{book_id}", "order")
 
 
 if __name__ == "__main__":
