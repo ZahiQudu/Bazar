@@ -18,10 +18,12 @@ import threading
 from datetime import datetime, timezone
 
 import requests
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 CATALOG_URL = os.environ.get("CATALOG_URL", "http://127.0.0.1:5001").rstrip("/")
+PEER_URL = os.environ.get("PEER_URL", "").rstrip("/")
+WRITE_PRIMARY_URL = os.environ.get("WRITE_PRIMARY_URL", "").rstrip("/")
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
 FIELDS = ["order_id", "book_id", "title", "price", "timestamp"]
@@ -75,8 +77,37 @@ def record_order(book):
     return order
 
 
+def replicate_order(order):
+    """Apply a primary's committed order on the peer replica."""
+    if not PEER_URL:
+        return
+    requests.post(
+        f"{PEER_URL}/internal/replicate",
+        json=order,
+        timeout=TIMEOUT,
+    ).raise_for_status()
+
+
+def forward_purchase_to_primary(book_id):
+    """Forward a purchase received by a replica to the designated primary."""
+    try:
+        response = requests.post(
+            f"{WRITE_PRIMARY_URL}/purchase/{book_id}",
+            timeout=TIMEOUT,
+        )
+        return jsonify(response.json()), response.status_code
+    except requests.RequestException as e:
+        log.error("order primary unavailable: %s", e)
+        return jsonify({"error": "order primary unavailable"}), 503
+    except ValueError:
+        return jsonify({"error": "bad response from order primary"}), 502
+
+
 @app.post("/purchase/<int:book_id>")
 def purchase(book_id):
+    if WRITE_PRIMARY_URL:
+        return forward_purchase_to_primary(book_id)
+
     try:
         # Step 1: verify the item exists and is in stock.
         info = requests.get(f"{CATALOG_URL}/query/item/{book_id}", timeout=TIMEOUT)
@@ -103,6 +134,12 @@ def purchase(book_id):
         return jsonify({"success": False, "error": "catalog service unavailable"}), 503
 
     order = record_order(book)
+    try:
+        replicate_order(order)
+    except requests.RequestException as e:
+        log.error("purchase %d recorded locally but peer replication failed (%s)", book_id, e)
+        return jsonify({"error": "order replica unavailable"}), 503
+
     log.info("bought book %s (order #%d)", book["title"], order["order_id"])
     return jsonify({"success": True, "message": f"bought book {book['title']}", "order": order})
 
@@ -112,6 +149,40 @@ def list_orders():
     with lock:
         orders = read_orders()
     return jsonify(orders)
+
+
+@app.post("/internal/replicate")
+def replicate():
+    """Apply an exact, idempotent order received from the primary replica."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "expected a JSON object body"}), 400
+    try:
+        order = {
+            "order_id": int(body["order_id"]),
+            "book_id": int(body["book_id"]),
+            "title": str(body["title"]),
+            "price": float(body["price"]),
+            "timestamp": str(body["timestamp"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "invalid replicated order"}), 400
+    if order["order_id"] < 1 or order["book_id"] < 1 or order["price"] < 0:
+        return jsonify({"error": "replicated order values must be valid"}), 400
+
+    with lock:
+        orders = read_orders()
+        existing = next((item for item in orders if item["order_id"] == order["order_id"]), None)
+        if existing is not None:
+            if existing != order:
+                return jsonify({"error": "order id conflicts with an existing order"}), 409
+            return jsonify(existing)
+        if order["order_id"] != len(orders) + 1:
+            return jsonify({"error": "replicated order id is out of sequence"}), 409
+        with open(ORDERS_FILE, "a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=FIELDS).writerow(order)
+    log.info("replicated order #%d for book %d", order["order_id"], order["book_id"])
+    return jsonify(order)
 
 
 init_storage()
