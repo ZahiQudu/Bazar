@@ -20,6 +20,7 @@ import os
 import threading
 import time
 
+import requests
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
@@ -42,6 +43,10 @@ INITIAL_BOOKS = [
 # copies to each book. 0 disables it (stock can still be added via /update).
 RESTOCK_INTERVAL = int(os.environ.get("RESTOCK_INTERVAL", "0"))
 RESTOCK_AMOUNT = int(os.environ.get("RESTOCK_AMOUNT", "5"))
+PEER_URL = os.environ.get("PEER_URL", "").rstrip("/")
+WRITE_PRIMARY_URL = os.environ.get("WRITE_PRIMARY_URL", "").rstrip("/")
+CACHE_INVALIDATE_URL = os.environ.get("CACHE_INVALIDATE_URL", "").rstrip("/")
+TIMEOUT = 5
 
 logging.basicConfig(level=logging.INFO, format="[catalog] %(asctime)s %(message)s")
 log = logging.getLogger("catalog")
@@ -96,15 +101,59 @@ def save_books(books):
     os.replace(tmp, CATALOG_FILE)
 
 
+def invalidate_cache(book_id):
+    """Ask the frontend to remove a book before its catalog data changes."""
+    if not CACHE_INVALIDATE_URL:
+        return
+    requests.post(
+        f"{CACHE_INVALIDATE_URL}/internal/invalidate/{book_id}",
+        timeout=TIMEOUT,
+    ).raise_for_status()
+
+
+def replicate_book(book):
+    """Apply a primary's final book state on the peer replica."""
+    if not PEER_URL:
+        return
+    requests.post(
+        f"{PEER_URL}/internal/replicate/{book['id']}",
+        json=book,
+        timeout=TIMEOUT,
+    ).raise_for_status()
+
+
+def forward_write_to_primary(body):
+    """Forward a write received by a replica to the designated primary."""
+    try:
+        response = requests.put(
+            f"{WRITE_PRIMARY_URL}/update/{request.view_args['book_id']}",
+            json=body,
+            timeout=TIMEOUT,
+        )
+        return jsonify(response.json()), response.status_code
+    except requests.RequestException as e:
+        log.error("catalog primary unavailable: %s", e)
+        return jsonify({"error": "catalog primary unavailable"}), 503
+    except ValueError:
+        return jsonify({"error": "bad response from catalog primary"}), 502
+
+
 def restock_loop():
     """Background thread simulating periodic arrival of new stock."""
     while True:
         time.sleep(RESTOCK_INTERVAL)
-        with lock:
-            books = load_books()
-            for book in books.values():
-                book["quantity"] += RESTOCK_AMOUNT
-            save_books(books)
+        try:
+            with lock:
+                books = load_books()
+                for book in books.values():
+                    invalidate_cache(book["id"])
+                    book["quantity"] += RESTOCK_AMOUNT
+                save_books(books)
+                for book in books.values():
+                    replicate_book(book)
+        except requests.RequestException as e:
+            log.error("periodic restock failed: %s", e)
+            continue
         log.info("periodic restock: +%d copies of every book", RESTOCK_AMOUNT)
 
 
@@ -157,6 +206,9 @@ def update(book_id):
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify({"error": "expected a JSON object body"}), 400
+    if WRITE_PRIMARY_URL:
+        return forward_write_to_primary(body)
+
     try:
         new_price = float(body["price"]) if "price" in body else None
         abs_qty = int(body["quantity"]) if "quantity" in body else None
@@ -177,17 +229,61 @@ def update(book_id):
             log.info("update %d rejected: stock would become %d", book_id, new_qty)
             return jsonify({"error": "out of stock", "quantity": book["quantity"]}), 409
 
+        try:
+            invalidate_cache(book_id)
+        except requests.RequestException as e:
+            log.error("update %d rejected: cache invalidation failed (%s)", book_id, e)
+            return jsonify({"error": "cache service unavailable"}), 503
+
         if new_price is not None:
             book["price"] = new_price
         book["quantity"] = new_qty
         save_books(books)
 
+    try:
+        replicate_book(book)
+    except requests.RequestException as e:
+        log.error("update %d saved locally but peer replication failed (%s)", book_id, e)
+        return jsonify({"error": "catalog replica unavailable"}), 503
+
     log.info("update %d -> qty=%d, price=%s", book_id, book["quantity"], book["price"])
     return jsonify(book)
 
 
+@app.post("/internal/replicate/<int:book_id>")
+def replicate(book_id):
+    """Apply an exact, idempotent state received from the primary replica."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "expected a JSON object body"}), 400
+    if body.get("id") != book_id:
+        return jsonify({"error": "replicated book id does not match the URL"}), 400
+    try:
+        replicated = {
+            "id": book_id,
+            "title": str(body["title"]),
+            "topic": str(body["topic"]),
+            "quantity": int(body["quantity"]),
+            "price": float(body["price"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "invalid replicated book"}), 400
+    if replicated["quantity"] < 0 or replicated["price"] < 0:
+        return jsonify({"error": "replicated quantity and price must be non-negative"}), 400
+
+    with lock:
+        books = load_books()
+        if book_id not in books:
+            return jsonify({"error": f"book {book_id} not found"}), 404
+        books[book_id] = replicated
+        save_books(books)
+    log.info("replicated book %d -> qty=%d, price=%s",
+             book_id, replicated["quantity"], replicated["price"])
+    return jsonify(replicated)
+
+
 init_storage()
-if RESTOCK_INTERVAL > 0:
+if RESTOCK_INTERVAL > 0 and not WRITE_PRIMARY_URL:
     threading.Thread(target=restock_loop, daemon=True).start()
 
 if __name__ == "__main__":
