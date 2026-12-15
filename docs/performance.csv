@@ -1,0 +1,7 @@
+scenario,cache_mode,iterations,average_ms,p50_ms,p95_ms
+query-cold,enabled,100,18.61,16.818,39.341
+query-warm,enabled,100,9.022,5.335,27.211
+cache-invalidation,enabled,100,10.189,4.869,26.337
+purchase,enabled,100,24.906,30.012,40.069
+query-cold,disabled,100,21.614,22.56,36.995
+purchase,disabled,100,17.62,11.16,36.926
