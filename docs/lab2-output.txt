@@ -1,0 +1,63 @@
+test_primary_write_reaches_peer_and_secondary_forwards (test_lab2.CatalogReplicationTests.test_primary_write_reaches_peer_and_secondary_forwards) ... [catalog] 2026-12-15 12:37:59,383 created C:\Users\Zayd\AppData\Local\Temp\tmpjt5b09qg\catalog.csv with 7 books
+[catalog] 2026-12-15 12:37:59,399 created C:\Users\Zayd\AppData\Local\Temp\tmpqtxa6lma\catalog.csv with 7 books
+[catalog] 2026-12-15 12:37:59,406 created C:\Users\Zayd\AppData\Local\Temp\tmpr__chjb1\catalog.csv with 7 books
+[catalog] 2026-12-15 12:37:59,483 replicated book 2 -> qty=9, price=40.0
+[catalog] 2026-12-15 12:37:59,483 127.0.0.1 - - [15/Dec/2026 12:37:59] "POST /internal/replicate/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:37:59,484 update 2 -> qty=9, price=40.0
+[catalog] 2026-12-15 12:37:59,484 127.0.0.1 - - [15/Dec/2026 12:37:59] "PUT /update/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:37:59,486 query-by-item 2 -> RPCs for Noobs (qty=9, price=40.0)
+ok
+test_cache_hit_invalidation_lru_and_ttl (test_lab2.FrontendCacheTests.test_cache_hit_invalidation_lru_and_ttl) ... [catalog] 2026-12-15 12:38:00,559 info(2)
+[catalog] 2026-12-15 12:38:00,564 127.0.0.1 - - [15/Dec/2026 12:38:00] "GET /query/item/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:00,566 info(2)
+[catalog] 2026-12-15 12:38:00,567 info(2)
+[catalog] 2026-12-15 12:38:00,570 127.0.0.1 - - [15/Dec/2026 12:38:00] "GET /query/item/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:00,571 search('distributed')
+[catalog] 2026-12-15 12:38:00,591 127.0.0.1 - - [15/Dec/2026 12:38:00] "GET /query/subject/distributed HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:00,592 search('DISTRIBUTED')
+ok
+test_catalog_and_order_requests_rotate_replicas (test_lab2.FrontendRoutingTests.test_catalog_and_order_requests_rotate_replicas) ... [catalog] 2026-12-15 12:38:01,133 search('distributed')
+[catalog] 2026-12-15 12:38:01,152 127.0.0.1 - - [15/Dec/2026 12:38:01] "GET /query/subject/distributed HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,153 search('distributed')
+[catalog] 2026-12-15 12:38:01,155 127.0.0.1 - - [15/Dec/2026 12:38:01] "GET /query/subject/distributed HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,156 search('distributed')
+[catalog] 2026-12-15 12:38:01,157 127.0.0.1 - - [15/Dec/2026 12:38:01] "GET /query/subject/distributed HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,158 search('distributed')
+[catalog] 2026-12-15 12:38:01,160 127.0.0.1 - - [15/Dec/2026 12:38:01] "GET /query/subject/distributed HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,161 purchase(2)
+[catalog] 2026-12-15 12:38:01,184 127.0.0.1 - - [15/Dec/2026 12:38:01] "POST /purchase/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,185 purchase(2)
+[catalog] 2026-12-15 12:38:01,187 127.0.0.1 - - [15/Dec/2026 12:38:01] "POST /purchase/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,188 purchase(2)
+[catalog] 2026-12-15 12:38:01,189 127.0.0.1 - - [15/Dec/2026 12:38:01] "POST /purchase/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:01,191 purchase(2)
+[catalog] 2026-12-15 12:38:01,193 127.0.0.1 - - [15/Dec/2026 12:38:01] "POST /purchase/2 HTTP/1.1" 200 -
+ok
+test_purchase_reaches_peer_and_duplicate_replication_is_safe (test_lab2.OrderReplicationTests.test_purchase_reaches_peer_and_duplicate_replication_is_safe) ... [catalog] 2026-12-15 12:38:02,766 127.0.0.1 - - [15/Dec/2026 12:38:02] "GET /query/item/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:02,768 127.0.0.1 - - [15/Dec/2026 12:38:02] "PUT /update/2 HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:02,798 replicated order #1 for book 2
+[catalog] 2026-12-15 12:38:02,798 127.0.0.1 - - [15/Dec/2026 12:38:02] "POST /internal/replicate HTTP/1.1" 200 -
+[catalog] 2026-12-15 12:38:02,799 bought book RPCs for Noobs (order #1)
+[catalog] 2026-12-15 12:38:02,799 127.0.0.1 - - [15/Dec/2026 12:38:02] "POST /purchase/2 HTTP/1.1" 200 -
+ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 5.105s
+
+OK
+
+=== Benchmark summary (100 iterations) ===
+scenario,cache_mode,average_ms,p50_ms,p95_ms
+query-cold,enabled,18.61,16.818,39.341
+query-warm,enabled,9.022,5.335,27.211
+cache-invalidation,enabled,10.189,4.869,26.337
+purchase,enabled,24.906,30.012,40.069
+query-cold,disabled,21.614,22.56,36.995
+purchase,disabled,17.62,11.16,36.926
+
+=== Compose services ===
+catalog-1
+catalog-2
+order-1
+order-2
+frontend

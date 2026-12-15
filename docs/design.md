@@ -1,181 +1,224 @@
-# Bazar.com — Design Document
-
-Lab 1, Distributed and Operating Systems, Fall 2026
+# Bazar.com - Lab 2 Design
 
 ## 1. Overview
 
-Bazar.com is a four-book online store built as three small microservices that
-talk to each other only through HTTP REST calls with JSON bodies:
+Lab 2 turns the Lab 1 Bazar.com prototype into a replicated, cached service
+topology. The public API remains simple, while the backend is split into two
+catalog replicas and two order replicas. The frontend is the only externally
+visible application node.
 
-| Service  | Port | Role                                                        | State on disk        |
-|----------|------|-------------------------------------------------------------|----------------------|
-| frontend | 5000 | Entry point for clients: `search`, `info`, `purchase`       | none (stateless)     |
-| catalog  | 5001 | Owns books (title, topic, stock, price): `query`, `update`  | `data/catalog.csv`   |
-| order    | 5002 | Processes purchases and keeps the order log                 | `data/orders.csv`    |
+The main goals are to:
 
+- distribute read requests between catalog replicas;
+- distribute order requests between order replicas;
+- keep replica databases synchronized;
+- reduce repeated lookup latency with an in-process cache;
+- invalidate cached data before a catalog write;
+- preserve the existing Lab 1 client commands; and
+- package the complete topology with Docker Compose.
+
+The three new books from the handout are IDs 5, 6, and 7. Existing book IDs,
+API paths, and CSV formats remain compatible with Lab 1.
+
+## 2. Architecture
+
+```text
+                         +----------------------+
+                         |       frontend       |
+                         | round-robin routing  |
+                         | LRU cache + TTL      |
+                         +----------+-----------+
+                                    |
+                 +------------------+------------------+
+                 |                                     |
+        +--------v--------+                   +--------v--------+
+        |   catalog-1    | <----writes----> |   catalog-2    |
+        | primary writes |                   | replica writes |
+        +-----------------+                   +-----------------+
+                 ^                                     ^
+                 |                                     |
+        +--------+--------+                   +--------+--------+
+        |    order-1     | <----orders----> |    order-2     |
+        | primary writes |                   | replica writes |
+        +-----------------+                   +-----------------+
 ```
-               search / info                  purchase
- client ───────────────────▶  frontend  ──────────────────┐
-                                  │                        ▼
-                                  │ query               order
-                                  ▼                        │
-                               catalog  ◀── query ─────────┤
-                                        ◀── update ────────┘
-```
 
-Each service is a separate Python process built with **Flask**, a micro web
-framework, and runs in its own Docker container managed by
-`docker-compose.yml`. A command-line client (`client/client.py`) runs on the
-host and uses only the frontend for user operations.
+The frontend uses comma-separated `CATALOG_URLS` and `ORDER_URLS` settings.
+Its round-robin selector is protected by a lock, so concurrent requests still
+receive a deterministic alternating sequence.
 
-## 2. REST interface
+Catalog-1 is the catalog write primary. Catalog-2 forwards write requests to
+catalog-1. Order-1 is the order write primary. Order-2 forwards purchases to
+order-1. Reads remain distributed across both catalog replicas.
 
-**Frontend** (what clients call)
+Each backend replica has an independent named Docker volume:
 
-| Method | Path               | Forwards to                          |
-|--------|--------------------|--------------------------------------|
-| GET    | `/search/<topic>`  | catalog `GET /query/subject/<topic>` |
-| GET    | `/info/<id>`       | catalog `GET /query/item/<id>`       |
-| POST   | `/purchase/<id>`   | order `POST /purchase/<id>`          |
+- `catalog-1-data`
+- `catalog-2-data`
+- `order-1-data`
+- `order-2-data`
 
-**Catalog**
+This keeps the replicas physically separate and makes synchronization visible
+instead of relying on a shared database file.
 
-| Method | Path                     | Description                                                                |
-|--------|--------------------------|----------------------------------------------------------------------------|
-| GET    | `/query/subject/<topic>` | Query-by-subject → `[{"id", "title"}, ...]` (alias `/search/<topic>`)      |
-| GET    | `/query/item/<id>`       | Query-by-item → `{"id","title","topic","quantity","price"}` (alias `/info/<id>`) |
-| PUT    | `/update/<id>`           | JSON body with any of `price`, `quantity` (absolute), `quantity_delta`     |
+## 3. Request flow
 
-**Order**
+### Search and item lookup
 
-| Method | Path             | Description                                |
-|--------|------------------|--------------------------------------------|
-| POST   | `/purchase/<id>` | Buy one copy; returns the created order    |
-| GET    | `/orders`        | List every recorded order (for testing)    |
+1. The client calls the frontend.
+2. The frontend checks the cache.
+3. On a cache hit, it returns the saved JSON directly.
+4. On a miss, it selects the next catalog replica with round-robin routing.
+5. The catalog reads its CSV under its process-wide lock and returns the result.
+6. The frontend stores successful lookup responses in the cache.
 
-Arguments are passed in the URL, as the lab suggests (topics with spaces are
-URL-encoded, e.g. `/search/distributed%20systems`). Every response is JSON.
-Errors use HTTP status codes plus an `{"error": ...}` body: 404 means unknown
-book, 409 means out of stock, 503 means a backend service is unreachable.
+Search responses are cached by normalized topic. Item responses are cached by
+book ID.
 
-## 3. How it works
+### Purchase
 
-**Search / info.** The frontend logs the request and makes the matching
-catalog query. It sends back the catalog's JSON and status code unchanged.
-The catalog reads the CSV under a lock and filters by topic (case-insensitive)
-or looks the book up by id.
+1. The frontend selects an order replica.
+2. If the selected node is order-2, it forwards the request to order-1.
+3. Order-1 asks the catalog for the book and checks stock.
+4. Order-1 sends `quantity_delta: -1` to the catalog.
+5. The catalog performs a second stock check while holding its lock, writes the
+   new quantity, and replicates the final book state to catalog-2.
+6. Order-1 appends an order with a sequential ID and replicates that exact order
+   to order-2.
+7. The client receives the created order.
 
-**Purchase.** This follows the steps in the lab handout:
+The catalog's locked check-and-decrement is the critical section that prevents
+overselling. The order primary keeps order IDs deterministic.
 
-1. The frontend forwards `POST /purchase/<id>` to the order service.
-2. The order service calls `GET /query/item/<id>` on the catalog. Unknown
-   book → 404. Quantity 0 → 409 "out of stock".
-3. The order service calls `PUT /update/<id>` with `{"quantity_delta": -1}`.
-4. The catalog takes its lock, reloads the CSV, and checks again that the new
-   stock would not be negative. It then writes the file and releases the
-   lock. If another buyer took the last copy between steps 2 and 4, the
-   catalog answers 409 and the order fails cleanly.
-5. On success the order service appends a row to `orders.csv`, logs
-   `bought book <title>`, and returns the order to the client.
+## 4. Cache design
 
-**Restocking.** The `update` endpoint can raise stock or change the price at
-any time (the client's `restock`, `set-stock` and `price` commands use it).
-To simulate new stock arriving periodically, the catalog can also run a
-background thread. Every `RESTOCK_INTERVAL` seconds it adds `RESTOCK_AMOUNT`
-copies of every book. Docker Compose sets this to 5 copies every 60 s.
+The cache is integrated into the frontend process, as allowed by the handout.
+It is a bounded LRU cache with a configurable TTL:
 
-**Concurrency.** Flask runs with `threaded=True`, so each request gets its
-own thread. Shared state is protected by one `threading.Lock` per service.
-In the catalog, every read-modify-write of the CSV is one critical section,
-which is what prevents overselling. The client's `stress` command tests this.
-It sends N purchases at once and checks that the number of successful orders
-equals the stock consumed. The sample run in `docs/output.txt` sends 15
-buyers at 5 copies: exactly 5 succeed.
+- `CACHE_MAX_ITEMS` controls capacity; the default is 128.
+- `CACHE_TTL_SECONDS` controls expiry; the default is 30 seconds.
+- Only successful catalog lookup responses are cached.
+- Purchases and catalog updates bypass the cache.
+- Cache access is protected by a lock.
+- Expired entries are removed lazily during lookup.
 
-**Persistence.** Both backends store their data in CSV files, created with
-seed data on first start. The catalog writes the new CSV to a temp file and
-then calls `os.replace`, which is atomic. A crash mid-write therefore leaves
-the old file intact. The order log is append-only. In Docker, the data
-directories are named volumes, so they survive container restarts.
+The frontend exposes `GET /internal/cache/stats` with size, hits, misses,
+evictions, invalidations, capacity, and TTL. This makes cache behavior easy to
+verify and measure.
 
-**Distribution.** No service hard-codes another's address. The frontend
-reads `CATALOG_URL` and `ORDER_URL`, and the order service reads
-`CATALOG_URL`. Compose sets these to the service names (`http://catalog:5001`).
-To run the services on different machines, set the variables to those
-machines' addresses.
+## 5. Consistency
 
-## 4. Design trade-offs
+Catalog writes use server-push invalidation:
 
-- **Flask over a heavier framework.** Each service is one short file. The
-  built-in threaded server gives concurrency without hand-written thread
-  code. The cost is that Flask's development server is not a production
-  server.
-- **CSV over SQLite.** The data is four rows plus an append-only log. CSV is
-  the simplest format the lab allows and is easy to inspect by hand. The cost
-  is that the catalog rewrites the whole file on every update and gets its
-  atomicity from a process-wide lock instead of database transactions. SQLite
-  would scale better and provide transactions for free.
-- **Stock check in two places.** The order service checks stock first, as the
-  spec requires. The catalog checks again during the update, because that is
-  the only place where check and decrement can happen atomically. The first
-  check gives a quick, clear answer for the common case. The second check is
-  what guarantees correctness.
-- **Order service talks to the catalog directly.** This follows the diagram
-  in the handout. The frontend never changes state itself; it only routes
-  requests.
-- **Pass-through error codes.** The frontend relays backend status codes
-  instead of turning everything into 200 + message. Clients can then tell
-  "not found", "sold out" and "service down" apart.
-- **Admin operations bypass the frontend.** `update` is not a user operation
-  in the spec, so the client calls the catalog directly for restocking and
-  price changes. The frontend exposes only what end users should do.
+1. The primary invalidates the item's frontend cache entry.
+2. The primary updates its CSV under the lock.
+3. The primary sends the final book state to the peer.
+4. The peer applies the exact state through an idempotent internal endpoint.
 
-## 5. Known limitations
+The invalidation occurs before the database write, so a request that arrives
+after invalidation cannot receive stale item data from the cache. A request
+that already read the old value may finish before the write, which is normal
+for an operation that began before invalidation.
 
-- **A purchase is not a distributed transaction.** If the order service
-  crashes after the catalog has decremented stock but before the order is
-  written to `orders.csv`, one copy disappears with no order recorded. The
-  same happens if the decrement succeeds but the response is lost in
-  transit.
-- **The catalog cannot be replicated as-is.** Consistency relies on an
-  in-process lock. Two catalog processes sharing one CSV would oversell.
-- **No authentication.** Anyone who can reach port 5001 can change prices or
-  stock.
-- **Order ids come from counting rows in the log.** This is O(n) per order
-  and would break if the log were edited by hand.
-- **Exact topic match.** `search` needs the full topic name ("distributed
-  systems"); partial matches like "distributed" return nothing.
-- **Unbounded restocking.** Periodic restocking has no upper limit, so stock
-  keeps growing while the system runs.
+Order replication uses an idempotent endpoint keyed by `order_id`. Repeating
+the same order is harmless. A conflicting order with the same ID is rejected,
+and an out-of-sequence order is rejected so the peer log cannot be silently
+corrupted.
 
-## 6. Possible improvements
+Synchronous replication is intentionally simple and visible. If a peer is
+unavailable, the primary reports a 503 after its local write. This avoids
+claiming that the system has a fully atomic distributed transaction, but it
+also means a failed peer call needs repair or replay in a production system.
 
-- **Move to SQLite.** Use `UPDATE books SET quantity = quantity - 1 WHERE
-  id = ? AND quantity > 0` and check the affected row count. That replaces
-  the lock with a database transaction and allows several worker processes.
-- **Make purchases safe across failures.** Write a "pending" order before
-  decrementing stock and mark it "done" afterwards. On startup, finish or
-  undo any pending orders (a simple saga). Add an idempotency key so client
-  retries cannot buy twice.
-- **Caching.** The frontend could cache `search` and `info` results. The
-  catalog would then send invalidations to the frontend whenever an item
-  changes (a likely next lab).
-- **Replication and load balancing.** Run several frontend and catalog
-  replicas behind a load balancer. This needs the database change above plus
-  a consistency protocol between catalog replicas.
-- **Production server and security.** Serve each app with gunicorn, protect
-  `/update` with an API token, and add health-check endpoints for Compose.
+## 6. Docker topology
 
-## 7. How to run
+Docker Compose creates five application containers and four persistent
+volumes. The host-facing ports are:
 
-See `README.md` in the repository root for full instructions. In short:
+| Container | Host port | Internal port |
+|-----------|-----------|---------------|
+| frontend | 5000 | 5000 |
+| catalog-1 | 5001 | 5001 |
+| catalog-2 | 5011 | 5001 |
+| order-1 | 5002 | 5002 |
+| order-2 | 5012 | 5002 |
+
+The containers communicate through service names on the Compose network.
+The frontend routes reads to both catalog replicas and purchases to both order
+replicas. The primary/peer URLs are explicit environment variables.
+
+## 7. Experimental results
+
+The benchmark ran 100 iterations against two live local frontend
+configurations using the actual Flask applications and HTTP endpoints. The
+cache-enabled frontend used the default LRU settings; the cache-disabled
+frontend used `CACHE_MAX_ITEMS=0`. The raw values are in
+`docs/performance.csv`.
+
+| Scenario | Cache mode | Average (ms) | p50 (ms) | p95 (ms) |
+|----------|------------|--------------|----------|----------|
+| Query cold | enabled | 18.610 | 16.818 | 39.341 |
+| Query warm | enabled | 9.022 | 5.335 | 27.211 |
+| Cache invalidation | enabled | 10.189 | 4.869 | 26.337 |
+| Purchase | enabled | 24.906 | 30.012 | 40.069 |
+| Query uncached | disabled | 21.614 | 22.560 | 36.995 |
+| Purchase | disabled | 17.620 | 11.160 | 36.926 |
+
+In this run, a warm cached lookup was 51.5% faster than a cold lookup and
+58.2% faster than the uncached query average. The invalidation call added
+about 10.2 ms on average, which is the consistency cost paid by a write before
+the subsequent cache miss. Purchase latency is not improved by the read cache:
+the request must still update stock and replicate order state. The purchase
+numbers differ between runs because of local scheduling noise, so they should
+not be interpreted as a caching effect.
+
+## 8. Trade-offs and limitations
+
+- **Integrated cache:** it is easy to deploy and has no extra network hop, but
+  it is lost whenever the frontend restarts and cannot be shared by multiple
+  frontend instances.
+- **Round-robin routing:** simple and fair, but it does not consider replica
+  health or load.
+- **Primary-owned writes:** they keep order IDs and write ordering simple, but
+  the primary is a write bottleneck.
+- **Synchronous replication:** it makes the success path easy to understand,
+  but it is not a distributed transaction and cannot repair a failed peer
+  automatically.
+- **CSV persistence:** it is readable and appropriate for the small lab data,
+  but a database would provide stronger transactional guarantees and better
+  concurrency.
+- **No authentication:** the internal endpoints are trusted because they are
+  on the private Compose network.
+
+## 9. Running and verifying
 
 ```bash
-docker compose up --build          # starts the three containers
-pip install -r client/requirements.txt
-python client/client.py demo        # scripted tour of every operation
+docker compose up --build -d
+python -m unittest discover -s tests -p "test_*.py" -v
 python client/client.py search "distributed systems"
 python client/client.py info 2
 python client/client.py purchase 2
-docker compose logs -f              # per-service log messages
+curl http://localhost:5000/internal/cache/stats
 ```
+
+To run the benchmark:
+
+```bash
+python client/benchmark.py --iterations 100 --cache-mode enabled
+python client/benchmark.py --iterations 100 --cache-mode disabled
+```
+
+The disabled run requires a separate frontend process with
+`CACHE_MAX_ITEMS=0`. The generated output is in `docs/lab2-output.txt`, and the
+raw benchmark data is in `docs/performance.csv`.
+
+## 10. Possible improvements
+
+- Add health checks and retry a failed replica write from a durable queue.
+- Use a database transaction and a replica consensus protocol.
+- Add cache invalidation for search results if catalog entries can be added or
+  removed dynamically.
+- Replace round-robin routing with least-loaded routing and health-aware
+  failover.
+- Add authentication and authorization for internal endpoints.
+- Use a production WSGI server and add request tracing and histograms.
