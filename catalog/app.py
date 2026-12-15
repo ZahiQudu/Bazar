@@ -33,6 +33,9 @@ INITIAL_BOOKS = [
     [2, "RPCs for Noobs", "distributed systems", 10, 40],
     [3, "Xen and the Art of Surviving Undergraduate School", "undergraduate school", 10, 30],
     [4, "Cooking for the Impatient Undergrad", "undergraduate school", 10, 25],
+    [5, "How to finish Project 3 on time", "project planning", 10, 35],
+    [6, "Why theory classes are so hard", "computer science", 10, 30],
+    [7, "Spring in the Pioneer Valley", "regional fiction", 10, 20],
 ]
 
 # Optional periodic restock: every RESTOCK_INTERVAL seconds add RESTOCK_AMOUNT
