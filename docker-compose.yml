@@ -1,40 +1,72 @@
-# Runs the three Bazar.com microservices, one per container.
-# Services reach each other by service name on the compose network;
-# the host reaches them through the published ports.
+# Runs the Lab 2 Bazar.com topology: two replicas of each backend and one
+# front-end node. Services reach each other by service name on the Compose
+# network; the host reaches them through the published ports.
 services:
-  catalog:
+  catalog-1:
     build: ./catalog
     ports:
       - "5001:5001"
     environment:
-      # Simulate new stock arriving every 60 s (set to 0 to disable).
       RESTOCK_INTERVAL: "60"
       RESTOCK_AMOUNT: "5"
+      PEER_URL: http://catalog-2:5001
+      CACHE_INVALIDATE_URL: http://frontend:5000
     volumes:
-      - catalog-data:/app/data   # catalog.csv survives container restarts
+      - catalog-1-data:/app/data
 
-  order:
+  catalog-2:
+    build: ./catalog
+    ports:
+      - "5011:5001"
+    environment:
+      PEER_URL: http://catalog-1:5001
+      WRITE_PRIMARY_URL: http://catalog-1:5001
+      CACHE_INVALIDATE_URL: http://frontend:5000
+    volumes:
+      - catalog-2-data:/app/data
+
+  order-1:
     build: ./order
     ports:
       - "5002:5002"
     environment:
-      CATALOG_URL: http://catalog:5001
+      CATALOG_URL: http://catalog-1:5001
+      PEER_URL: http://order-2:5002
     volumes:
-      - order-data:/app/data     # orders.csv survives container restarts
+      - order-1-data:/app/data
     depends_on:
-      - catalog
+      - catalog-1
+
+  order-2:
+    build: ./order
+    ports:
+      - "5012:5002"
+    environment:
+      CATALOG_URL: http://catalog-2:5001
+      PEER_URL: http://order-1:5002
+      WRITE_PRIMARY_URL: http://order-1:5002
+    volumes:
+      - order-2-data:/app/data
+    depends_on:
+      - catalog-2
 
   frontend:
     build: ./frontend
     ports:
       - "5000:5000"
     environment:
-      CATALOG_URL: http://catalog:5001
-      ORDER_URL: http://order:5002
+      CATALOG_URLS: http://catalog-1:5001,http://catalog-2:5001
+      ORDER_URLS: http://order-1:5002,http://order-2:5002
+      CACHE_MAX_ITEMS: "128"
+      CACHE_TTL_SECONDS: "30"
     depends_on:
-      - catalog
-      - order
+      - catalog-1
+      - catalog-2
+      - order-1
+      - order-2
 
 volumes:
-  catalog-data:
-  order-data:
+  catalog-1-data:
+  catalog-2-data:
+  order-1-data:
+  order-2-data:
